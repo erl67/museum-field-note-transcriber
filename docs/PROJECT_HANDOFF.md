@@ -1,5 +1,9 @@
 # Project handoff · November 24, 2026
 
+## November 30 completed-set intake scope
+
+`--complete-set` limits JPEG discovery to the exact named folders and dry-run preparation to their cards. The previous behavior also admitted loose scans directly under the collector and previewed every active card. Existing sets remain in the inventory through their saved records. The current store still contained only sets 1 and 2 when checked. The mounted scans were inaccessible in this session, so the set 3 preview still needs to run locally.
+
 ## November 24 third-set preparation and partial publication check
 
 Set 3 is now deferred after the operator identified a missing back in the middle of the pile. Its `all-pairs` line is commented in the private scanner log with the affected front filename. The operator's preparation had saved 203 set 3 scans, 16 scans in a top-level `set4` folder and one reference shortcut. None of those new records had transcription or review history. The set 1 and 2 image identities, hashes and grouping matched the preceding inventory exactly, so that preceding snapshot was appended as the current inventory to meet the requested sets-1-and-2 viewer scope. Earlier inventory events and all results remain intact. A pre-change journal backup is under ignored `local/backups/`. Local reports and the indexed reader were rebuilt for 462 cards / 576 scans: 456 complete readings and six failed readings. No source file or Drive publication was changed.

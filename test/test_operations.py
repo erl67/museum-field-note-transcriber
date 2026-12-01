@@ -62,6 +62,34 @@ class CliTests(Workspace):
         self.assertIn("outside the saved collector scope", text)
         self.assertEqual(before, self.store.journal.read_bytes())
 
+        # A completed-set intake must not inspect previously saved sets or admit
+        # staged scans in the collector folder itself.
+        jpeg(self.inputs / "Carriker/loose-stage.jpg", "red")
+        jpeg(self.inputs / "Carriker/set4/draft.jpg", "blue")
+        target = self.inputs / "Carriker/set3/draft.jpg"
+        jpeg(target, "green")
+        read_bytes = Path.read_bytes
+
+        def read_only_target(path):
+            if path.is_relative_to(self.inputs):
+                self.assertEqual(path, target)
+            return read_bytes(path)
+
+        with patch.object(Path, "read_bytes", read_only_target):
+            code, text = self.call("dry-run", "--input", str(self.inputs), "--complete-set", "Carriker/set3")
+            self.assertEqual(code, 0, text)
+            self.assertEqual(text.count("READY "), 1)
+            self.assertIn("draft.jpg", text)
+            self.assertNotIn("done.jpg", text)
+            self.assertEqual(self.store.journal.read_bytes(), before)
+            code, text = self.call("inventory", "--input", str(self.inputs), "--complete-set", "Carriker/set3",
+                                   "--output", str(self.root / "exports"))
+        self.assertEqual(code, 0, text)
+        updated = self.store.latest("inventory")
+        self.assertEqual([i["path"] for i in updated["images"]], ["Carriker/set1/done.jpg", "Carriker/set3/draft.jpg"])
+        self.assertIn(first["images"][0], updated["images"])
+        self.assertIn(first["notes"][0], updated["notes"])
+
     def test_inventory_dry_run_and_selection_use_the_same_set_and_scanner_log(self):
         for name in ("C/set1/f.jpg", "C/set1/b.jpg", "C/set10/f.jpg", "A/set1/f.jpg", "C/loose.jpg"):
             jpeg(self.inputs / name)
@@ -76,7 +104,7 @@ class CliTests(Workspace):
         completed = ("--complete-set", "C/set1", "--complete-set", "C/set10", "--complete-set", "A/set1")
         code, output = self.call("dry-run", "--input", str(self.inputs), *completed)
         self.assertEqual(code, 0, output)
-        self.assertEqual(output.count("READY "), 4)
+        self.assertEqual(output.count("READY "), 3)
         self.assertEqual(before, self.snapshot())
         code, output = self.call("inventory", "--input", str(self.inputs), "--output", str(out), *completed)
         self.assertEqual(code, 0, output)

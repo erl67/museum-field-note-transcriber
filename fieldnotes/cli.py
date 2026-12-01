@@ -34,7 +34,7 @@ def parser():
         sub.add_argument("--collector", dest="collectors", action="append", metavar="FOLDER",
                          help="Only scan this top-level collector folder; inventory saves the scope. Repeat for more collectors.")
         sub.add_argument("--complete-set", action="append", default=[], metavar="COLLECTOR/SET",
-                         help="Admit new scans in this finished set (repeat for more sets). Dry-run only previews.")
+                         help="Inspect and admit scans only in these finished sets (repeat for more sets). Dry-run only previews.")
         sub.add_argument("--overrides")
         if name == "inventory":
             sub.add_argument("--output", default="local/exports")
@@ -192,9 +192,11 @@ def run(args):
         separate_from_sources(inventory, store.root, config.quota_file)
         profile = load_profile(args.profile)
         context = request_authorities(authorities(store))
+        preview_ids = {image["image_id"] for image in inventory["images"]
+                       if not args.complete_set or image["folder"] in args.complete_set}
         failures = 0
         for note in inventory["notes"]:
-            if not note["active"]:
+            if not note["active"] or preview_ids.isdisjoint(note["image_ids"]):
                 continue
             try:
                 request = prepare_request(inventory, note, config, profile, authorities=context)
@@ -205,7 +207,7 @@ def run(args):
                 print("  REVIEW: " + reason)
         for issue in inventory["issues"]:
             print("INVENTORY ISSUE: " + json.dumps(issue)); failures += 1
-        print(f"{len(inventory['images'])} inventoried files. Read-only: zero requests, reports, journal changes, locks or quota reservations.")
+        print(f"{len(preview_ids)} files in the preview. Read-only: zero requests, reports, journal changes, locks or quota reservations.")
         return int(bool(failures))
     if args.command in {"show", "review-template"}:
         inventory = require_inventory(store)

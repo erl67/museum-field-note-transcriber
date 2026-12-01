@@ -2,7 +2,7 @@
   "model": "gemini-3.5-flash-lite",
   "temperature": 1.0,
   "thinking_level": "high",
-  "max_output_tokens": 16384,
+  "max_output_tokens": 32768,
   "max_edge": 0,
   "apply_orientation": false,
   "max_request_bytes": 19000000,

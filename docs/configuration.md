@@ -7,7 +7,7 @@ Copy [the example configuration](config.example.json) into ignored `local/config
 | Setting | Meaning |
 | --- | --- |
 | `model`, `temperature`, `thinking_level` | Explicit Gemini model and generation settings. Initial values are `gemini-3.5-flash-lite`, `1.0` and `high`. Model or setting rejection stops the batch with the provider's error. |
-| `max_output_tokens` | Output budget. A truncated response retains its partial text and raw response. |
+| `max_output_tokens` | Output budget per request, including thinking tokens. Defaults to 32,768. A truncated response retains its partial text and raw response. |
 | `max_pages`, `max_request_bytes` | Whole-note preflight bounds. The byte estimate includes base64 expansion, prompt, page labels and serialization overhead. All pages travel together. |
 | `max_edge`, `apply_orientation` | Longest submitted edge in pixels, or zero for original size. Orientation adjustment defaults to false. Requested resizing uses Lanczos and JPEG quality 95. Manifest entries identify original and submitted bytes and transformations. |
 | `timeout`, `attempts` | Seconds per attempt (default 180, maximum 900) and total attempts per note (default 5, maximum 10). This budget includes at most one format correction. |

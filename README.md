@@ -31,7 +31,7 @@ On inventory or dry-run, `--collector Carriker` limits discovery to the Carriker
 
 ## Scan a pile of cards
 
-Give each pile its own folder under the collector, such as `Carriker/set1` and `Carriker/set2`. Keep the input root at **Field Notes**. While a pile is in progress you can inspect, delete or rescan its draft images. When the pile is complete, use `inventory --input $scans --complete-set 'Carriker/set2'` to admit its final files. An ordinary inventory refresh checks previously saved set members and picks up loose files directly under the root or a collector. Use `--complete-set` again to admit later additions to a finished pile.
+Give each pile its own folder under the collector, such as `Carriker/set1` and `Carriker/set2`. Keep the input root at **Field Notes**. While a pile is in progress you can inspect, delete or rescan its draft images. When the pile is complete, use `inventory --input $scans --complete-set 'Carriker/set2'` to admit its final files. With `--complete-set`, discovery reads only the named folders, the dry run previews those cards, and inventory retains earlier sets from saved records. An inventory refresh without `--complete-set` checks previously saved set members and picks up loose files within the collector scope. Use `--complete-set` again to admit later additions to a finished pile.
 
 In a mixed pile such as `Carriker/set1`, scan a two-sided card front first, then back. Record just the front filename in `local/collection/card-backs.txt`. The app finds the next JPEG in that folder using the timestamp in its scanner filename. Single-sided cards need no entry.
 

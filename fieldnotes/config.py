@@ -13,7 +13,7 @@ class Config:
     model: str = "gemini-3.5-flash-lite"
     temperature: float = 1.0
     thinking_level: str = "high"
-    max_output_tokens: int = 16384
+    max_output_tokens: int = 32768
     max_edge: int = 0
     apply_orientation: bool = False
     max_request_bytes: int = 19_000_000

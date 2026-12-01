@@ -172,9 +172,10 @@ def discover(root, previous=None, overrides=None, generated_paths=(), *, card_ba
             raise ValueError(f"Expected an existing collector/set folder for --complete-set: {name}")
         if scope is not None and relative_path(name).parts[0] not in scope:
             raise ValueError(f"Completed set is outside the saved collector scope: {name}")
-    # Saved members stay addressable. Only an explicit completion admits new members.
+    # Set intake inspects only its named folders. Keep the rest of the saved inventory.
     scan_folders = complete_sets | {i["folder"] for i in old.values() if "/" in i["folder"]}
-    branches = {parent.as_posix() for name in scan_folders for parent in (Path(name), *Path(name).parents)}
+    branches = {parent.as_posix() for name in (complete_sets or scan_folders)
+                for parent in (Path(name), *Path(name).parents)}
     assigned_ids = {i["image_id"] for i in old.values()}
     images, issues = [], []
     generated = set(generated_paths)
@@ -185,12 +186,14 @@ def discover(root, previous=None, overrides=None, generated_paths=(), *, card_ba
         if not relative.parts and scope is not None:
             dirs[:] = [name for name in dirs if name in scope]
             files = []
-        if relative.parts:
+        if relative.parts or complete_sets:
             dirs[:] = [name for name in dirs if (relative / name).as_posix() in branches]
         for name in list(dirs):
             path = folder / name
             if path.is_symlink() or path.is_junction():
                 dirs.remove(name); files.append(name)
+        if complete_sets and relative.as_posix() not in complete_sets:
+            continue
         for name in sorted(files):
             path = folder / name
             rel = (relative / name).as_posix()
@@ -209,7 +212,12 @@ def discover(root, previous=None, overrides=None, generated_paths=(), *, card_ba
                     assigned_ids.add(row["image_id"])
                 images.append(row)
     present = {i["path"] for i in images}
-    images += [dict(i, status="missing") for p, i in old.items() if p not in present]
+    for path, image in old.items():
+        if path not in present:
+            row = deepcopy(image)
+            if not complete_sets or row["folder"] in complete_sets:
+                row["status"] = "missing"
+            images.append(row)
     images.sort(key=lambda i: i["path"])
     names, paths, hashes = defaultdict(list), defaultdict(list), defaultdict(list)
     for row in images:
@@ -221,6 +229,9 @@ def discover(root, previous=None, overrides=None, generated_paths=(), *, card_ba
             hashes[row["sha256"]].append(row)
     for table, warning in [(names, "Same filename in distinct folders; records remain separate"),
                             (hashes, "Identical contents; archival records are not merged")]:
+        for row in images:
+            if row["status"] != "missing" and warning in row["warnings"]:
+                row["warnings"].remove(warning)
         for group in table.values():
             if len(group) > 1:
                 for row in group:
@@ -229,7 +240,8 @@ def discover(root, previous=None, overrides=None, generated_paths=(), *, card_ba
         if len(group) > 1:
             for row in group:
                 row["status"] = "ambiguous_path"
-                row["warnings"].append("Case-insensitive duplicate path")
+                if "Case-insensitive duplicate path" not in row["warnings"]:
+                    row["warnings"].append("Case-insensitive duplicate path")
     inventory = dict(schema_version=1, collection_id=collection, input_root=str(root),
                      images=images, notes=deepcopy(previous.get("notes", [])), issues=issues)
     if scope is not None:
