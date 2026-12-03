@@ -22,6 +22,20 @@ class ReviewTests(Workspace):
     def setUp(self):
         super().setUp();self.setup_note(names=['Carriker/one.jpg']);self.result=self.save(rich_document(self.note['image_ids']))
     def current(self): return current_records(self.store,self.inventory)[0]
+
+    def test_stale_interrupted_attempt_exports_current_scan(self):
+        self.store.append("result", dict(self.result, revision_id="rev_interrupted_fixture",
+                                         execution="interrupted", document=None, text=""))
+        jpeg(self.inputs / "Carriker/one.jpg", "blue")
+        self.inventory = discover(self.inputs, self.inventory)
+        self.assertEqual(self.current()["execution"], "stale")
+        output = self.root / "exports"
+        export_all(self.store, self.inventory, output)
+        note = json.loads((output / "Field_notes_viewer.json").read_bytes())["notes"][0]
+        self.assertEqual(note["pages"], [])
+        self.assertEqual(note["scans"][0]["status"], "ready")
+        self.assertEqual(note["scans"][0]["sha256"], self.inventory["images"][0]["sha256"])
+
     def test_range_lookup_through_catalogue_and_transcription_selection(self):
         cases = json.loads((Path(__file__).parent / "inputs/catalogue-ranges.json").read_text(encoding="utf-8"))
         for raw, yes, no in cases:

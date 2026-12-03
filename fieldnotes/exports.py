@@ -85,16 +85,17 @@ def viewer_note(record, images, mapping, number_order):
     scans = []
     result = record.get("result")
     manifest = result["provenance"]["images"] if result and doc else []
-    source = manifest if record["stale_source"] and manifest else [images[i] for i in record["image_ids"]]
+    historical_scans = record["stale_source"] and bool(manifest)
+    source = manifest if historical_scans else [images[i] for i in record["image_ids"]]
     for order, item in enumerate(source, 1):
         iid = item["image_id"]
         current = images.get(iid, {})
         row = deepcopy(current)
         row.update(order=order, image_id=iid)
-        side = item.get("side") if record["stale_source"] else card_side(record, order)
+        side = item.get("side") if historical_scans else card_side(record, order)
         if side:
             row["side"] = side
-        if record["stale_source"]:
+        if historical_scans:
             row.update(path=item["path"], filename=Path(item["path"]).name,
                        sha256=item["original_sha256"], size=item["original_bytes"], status="stale_source")
         row.update(drive_file_id=mapping.get(iid, {}).get("file_id"),

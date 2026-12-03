@@ -159,6 +159,7 @@ sit beside a line of narrative. Read the label and the sentence as distinct pass
 when their placement and syntax support that reading.""",
     "Carriker/set2": PAIRED_REVERSE_GUIDANCE,
     "Carriker/set3": PAIRED_REVERSE_GUIDANCE,
+    "Carriker/set4": PAIRED_REVERSE_GUIDANCE,
 }
 
 
