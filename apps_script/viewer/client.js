@@ -22,7 +22,8 @@ if (indexed) {
   state.page = document.body.dataset.page || '1';
 }
 function indexedUrl(changes) {
-  const values = { collector: state.collector, set: state.set, number: state.query, p: state.p, ...changes };
+  const values = { collector: state.collector, set: state.set, number: state.number,
+    query: state.number ? '' : state.query, p: state.p, ...changes };
   const query = Object.entries(values).filter(([k, v]) => v && !(['p', 'page'].includes(k) && Number(v) === 1))
     .map(([k, v]) => encodeURIComponent(k) + '=' + encodeURIComponent(v)).join('&');
   return document.body.dataset.url + (query ? '?' + query : '');
@@ -102,13 +103,13 @@ function renderIndex(result) {
         const item = element('li', null, list);
         const label = set.name === c.name ? 'Loose cards' : set.name === '.' ? 'Collection root' :
           set.name.startsWith(c.name + '/') ? set.name.slice(c.name.length + 1) : set.name;
-        element('a', label, item).href = indexedUrl({ collector: c.name, set: set.name, number: '', p: 1 });
+        element('a', label, item).href = indexedUrl({ collector: c.name, set: set.name, number: '', query: '', p: 1 });
         element('span', countLabel(set.count, 'card') + ' · ' + countLabel(set.scans, 'scan'), item, 'folder-count');
       }
     }
     return;
   }
-  if (!result.rows.length) { element('p', 'No records on this page. Check the identifier or collector.', root); return; }
+  if (!result.rows.length) { element('p', 'No records on this page. Check the search term or collector.', root); return; }
   const table = element('table', null, element('div', null, root, 'table-wrap'));
   const head = element('tr', null, element('thead', null, table));
   for (const title of ['Collection numbers', 'Species', 'Collector / set', 'Reading']) element('th', title, head).scope = 'col';

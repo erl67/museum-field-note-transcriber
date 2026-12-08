@@ -155,8 +155,8 @@
       <h2 id="browse-title">Collector folders</h2>
       <p class="intro muted" id="browse-intro">Expand a collector folder to browse by species and collection number. Select a note to read its original pages and transcription.</p>
       <form id="search" action="<?= appUrl ?>" method="get" target="_top">
-        <label id="query-label" for="query">Search by collection number or archival ID</label>
-        <div class="search-controls"><input id="query" name="number" type="search" maxlength="200" placeholder="Number or note ID">
+        <label id="query-label" for="query">Search field notes</label>
+        <div class="search-controls"><input id="query" name="query" type="search" maxlength="200" placeholder="Word, phrase, number or note ID">
           <select id="collector-filter" name="collector" aria-label="Collector" class="button"><option value="">All collectors</option></select>
           <button type="submit">Search</button><button id="clear-search" type="button">Show all</button></div>
         <div id="legacy-controls" class="search-controls browse-controls">
@@ -202,7 +202,8 @@ if (indexed) {
   state.page = document.body.dataset.page || '1';
 }
 function indexedUrl(changes) {
-  const values = { collector: state.collector, set: state.set, number: state.query, p: state.p, ...changes };
+  const values = { collector: state.collector, set: state.set, number: state.number,
+    query: state.number ? '' : state.query, p: state.p, ...changes };
   const query = Object.entries(values).filter(([k, v]) => v && !(['p', 'page'].includes(k) && Number(v) === 1))
     .map(([k, v]) => encodeURIComponent(k) + '=' + encodeURIComponent(v)).join('&');
   return document.body.dataset.url + (query ? '?' + query : '');
@@ -282,13 +283,13 @@ function renderIndex(result) {
         const item = element('li', null, list);
         const label = set.name === c.name ? 'Loose cards' : set.name === '.' ? 'Collection root' :
           set.name.startsWith(c.name + '/') ? set.name.slice(c.name.length + 1) : set.name;
-        element('a', label, item).href = indexedUrl({ collector: c.name, set: set.name, number: '', p: 1 });
+        element('a', label, item).href = indexedUrl({ collector: c.name, set: set.name, number: '', query: '', p: 1 });
         element('span', countLabel(set.count, 'card') + ' · ' + countLabel(set.scans, 'scan'), item, 'folder-count');
       }
     }
     return;
   }
-  if (!result.rows.length) { element('p', 'No records on this page. Check the identifier or collector.', root); return; }
+  if (!result.rows.length) { element('p', 'No records on this page. Check the search term or collector.', root); return; }
   const table = element('table', null, element('div', null, root, 'table-wrap'));
   const head = element('tr', null, element('thead', null, table));
   for (const title of ['Collection numbers', 'Species', 'Collector / set', 'Reading']) element('th', title, head).scope = 'col';

@@ -15,10 +15,19 @@ A stable `note_id` identifies a whole physical card or explicitly ordered group.
 | Set page | Up to 40 card summaries with stable ID, collector folder, all set memberships, numbers as written, species, reading state and page count | One page at a time |
 | ID directory and buckets | First two hex digits after `note_` select a bucket. Each entry contains a note-object reference and zero-based positions within its sets | Resolving a bookmark or an image request |
 | Number directory and buckets | Exact-label buckets and candidate buckets for decimal ranges. Each carries compact summary rows. The resolver confirms the full label or range and scopes results to the selected collector | Searching an identifier |
+| Text search directory and chunks | One ordered list of search chunks per collector folder | On a free-text search |
 | Note | Catalogue fields, page text, annotations, translations, evidence, summary, review states and ordered original-scan manifest. May include private transport mappings | Opening one card and verifying its selected scan |
 | Original JPEG | Exact source bytes, located by relative path or optional mapped Drive ID | Opening a card loads each scan in order. Enlargement reuses the displayed image. |
 
 The home response contains set names and counts. The index contains no embedded JPEGs, generation prompts, raw failed responses or technical logs. The journal and staff exports retain the complete history. The local export can retain older immutable objects. Use the managed publisher or the exact file dictionary returned by `viewer_files` to stage only resources reachable in the selected build.
+
+### Collector text search contract
+
+New v2 manifests include a `text_search` reference. Resolve it through the same SHA-256 object loader as `lookup`. Its JSON shape is `{"version":1,"collectors":[{"name":"Carriker","chunks":["<sha256>"]}]}`. An empty selection has an empty collectors array. Older v2 manifests omit this field and support identifier lookup.
+
+Each chunk is a JSON array of existing set-page summary rows plus one string, `text`. Each selected active card occurs exactly once under its `catalogue.collector_folder`, in scan order, including cards that span sets. Use `sets` on the summary for display. A selected collector reads only its chunks. **All collectors** reads the same chunks for every collector in directory order. The target chunk size is 256 KiB. A longer card occupies a chunk by itself.
+
+The text includes each ordered page and its annotations, catalogue species and numbers, collector attribution, source and normalized metadata values, entry labels, translations, summary and reading notes. Each distinct field occupies a line. Runs of whitespace within a field become one space, so a phrase can span a line break in the manuscript. Original text stays in the card object. Search uses a trimmed, whitespace-collapsed query and a case-insensitive NFC substring match within a field. Digits also match members of written catalogue ranges. A stable note ID resolves directly. Use the existing identifier lookup for old `number` URLs.
 
 ### Order, search and updates
 
@@ -31,26 +40,27 @@ The home response contains set names and counts. The index contains no embedded 
 
 ## Bookmarks
 
-Append these parameters to the Apps Script deployment URL. The planned website base is `/birds/field-notes/`. The same query string identifies the same reading on either host.
+Append these parameters to the Apps Script deployment URL. The hosted website base is `/birds/field-notes/`. The same query string identifies the same reading on either host.
 
 | View | Query |
 | --- | --- |
 | Collector | `?collector=Carriker` |
 | Set, second list page | `?collector=Carriker&set=Carriker%2Fset1&p=2` |
+| Text across collectors | `?q=forest` |
+| Text in one collector | `?q=forest&collector=Carriker` |
 | Number across collectors | `?number=8420` |
 | Number in one collector | `?number=8420&collector=Carriker` |
 | Random whole card, then a bookmark to the chosen card | `?note=random` |
 | Whole card, scrolled to the second scan | `?note=<stable-note-id>&page=2` |
 
-The reader accepts existing numeric shortcuts and `q` / `query` aliases for the identifier field. Copied note links omit search context. Links inside a set or result list carry the browse context so previous/next and the return link lead to the matching rows. Browser Back works with ordinary page URLs. Existing website rules for correspondence aliases and bare egg numbers should continue to resolve to their current readers.
+The reader accepts existing numeric shortcuts and uses `q` or `query` for free text. Copied note links omit search context. Links inside a set or result list carry the browse context so previous/next and the return link lead to the matching rows. Browser Back works with ordinary page URLs. Existing website rules for correspondence aliases and bare egg numbers should continue to resolve to their current readers.
 
-## Integrate the website publisher in Phase 2
+## Prompt for the website project
 
-The website checkout already has `publish_webpage.py prepare --field-notes`. Its `field_notes_collection.py` reads the v1 working export and uses `reader_files.stage_verified_jpegs` to stage original bytes under `scans/field-notes/`. Its local `scan-manifest.json` maps stable note and image IDs to ordered paths. The current field-notes action is limited to preparation. Egg and correspondence publication have their own working routes and transfer lists.
-
-1. Extend that existing prepare branch to consume a reviewed v2 archive from this repository. Stage its reachable manifest and immutable JSON under `birds/field-notes/data/`. Use the same selected IDs, scan order, image IDs and original hashes for the JPEG staging step. Prepare a public export without private Drive mappings, and compare the staged JPEG manifest with the selected v2 notes before transfer.
-2. Bring the reader HTML and renderer to `birds/field-notes/`. Link `../assets/birds.css`, retain the documented field-specific controls, and use the existing header and footer links. Replace Apps Script template parameters with `URLSearchParams`. Replace the Drive object loader with same-origin JSON fetches, and image RPCs with URLs from the verified website scan manifest. The manifest, hashes, routing tables, pagination, note/page keys and display fields are portable. The Drive gate, owner/visitor settings, CacheService and access budgets belong to the Apps Script adapter.
-3. Extend the publisher's existing field-notes selection with preview, dry-run and transfer phases. Transfer selected JPEGs, immutable JSON and reader assets first, then replace the entry manifest. Validate a duplicate number, an incomplete card, a multi-page bookmark and a previously shared link before adding the website homepage link.
-4. After the website reader is live and verified, update the Apps Script notice to link to its actual URL. Keep the Apps Script deployment and its private publication destination available as the backup.
-
-The website checkout serves as a read-only reference for this phase. Its current correspondence HTML, reader JavaScript, shared `dist/assets/birds.css`, egg reader, deployment redirects and publisher informed the Phase 1 implementation.
+> Add collector-wide full-text search to the existing field-note reader at `/birds/field-notes/`. Use the search contract in the sibling museum-field-note-transcriber repository's `docs/viewer-index.md`. A current local snapshot is at `../museum-field-note-transcriber/local/exports/Field_notes_index/index.json`.
+>
+> In `field_notes_collection.py`, follow the v2 manifest's optional `text_search` reference with the existing hash-checked snapshot reader. Validate the directory version, collector names, summary rows, text type, and exact once-only coverage of the selected cards. Stage the validated chunks and directory as public immutable objects using the existing field-notes upload list. Point the public catalogue at the staged directory and publish that catalogue last. Keep older snapshots usable for catalogue-number lookup.
+>
+> Update `dist/field-notes/index.html` and `reader.js` so the search box accepts a word, phrase, number or stable note ID. Load search chunks on demand for the selected collector, or for every collector under All collectors. Match case-insensitive substrings, including phrases across transcription line breaks, and numeric range members. A search from a set should cover the collector's whole collection. Keep one result per card, scan order, pagination, previous/next and return-to-results context. Preserve existing number, range, set and page bookmarks.
+>
+> Test with two collectors, a reverse-page phrase, a multi-set card, a range member, and an older snapshot. Run the website's Python and browser checks, then prepare and preview locally. For a real-data check on the prepared Carriker snapshot, `forest` should find 334 cards and `river` 62 in either scope. Leave changes unstaged and uncommitted. Hosting access and live upload require my separate authorization.

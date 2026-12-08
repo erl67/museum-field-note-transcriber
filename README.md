@@ -120,17 +120,17 @@ These are independent operations, each using a staff-prepared file. The review g
 
 ## Field Notes Viewer
 
-The Google Apps Script reader opens with collectors and scan sets. Browse cards in scanner order, search by written number or stable note ID, and share a link to an individual page. Each scan opens beside its own transcription. Click the notepad in the header to open a random card. Publishing an updated viewer index updates the public catalogue and its random selection at the same web app URL.
+The Google Apps Script reader opens with collectors and scan sets. Browse cards in scanner order or search for words and phrases across the front and back of every card in one collector folder or across All collectors. Written numbers, range members and stable note IDs also work. Each scan opens beside its own transcription. Click the notepad in the header to open a random card. Publishing an updated viewer index updates the public catalogue and its random selection at the same web app URL.
 
 ```powershell
-# Build the private reader index from the current inventory and reviewed readings.
-& $py -m fieldnotes export --viewer-only
+# Build the reader archive and its collector search index from saved readings.
+& $py -m fieldnotes prepare --viewer-only
 
 # Preview the interface with invented cards.
 & $py scripts/make_demo.py
 node scripts/preview.cjs
 ```
 
-Open the [synthetic preview](http://127.0.0.1:8783/) while the server is running. The [Apps Script setup and deployment guide](apps_script/viewer/README.md) covers private Drive publication, adding collectors and testing the deployment. The [index format and website migration guide](docs/viewer-index.md) describes the future reader at `/birds/field-notes/`.
+Open the [synthetic preview](http://127.0.0.1:8783/) while the server is running. The [Apps Script setup and deployment guide](apps_script/viewer/README.md) covers private Drive publication, adding collectors and testing the deployment. The [index format and website migration guide](docs/viewer-index.md) documents the collector search format and includes a prompt for the website project.
 
 For maintainers, see [offline tests and visual checks](docs/testing.md) and [project handoff, origins and collection inspection](docs/PROJECT_HANDOFF.md).

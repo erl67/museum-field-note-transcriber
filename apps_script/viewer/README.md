@@ -1,6 +1,6 @@
 # Field Notes Viewer for Google Apps Script
 
-The opening page lists collectors and their scan sets. Selecting a set shows up to 40 whole cards at a time in scan order. Search accepts a collection number, a member of a written range or a stable `note_…` ID. The collector selector scopes the search. A card opens with all its pages in order, front above back. Each scan appears beside its transcription on desktop and above it on a phone. Each image can be enlarged. Previous/next note follows the set or search results.
+The opening page lists collectors and their scan sets. Selecting a set shows up to 40 whole cards at a time in scan order. Search accepts a word or phrase from the reading, a collection number, a member of a written range or a stable `note_…` ID. Select one collector to search all its sets, or All collectors to search the published collection. A card opens with all its pages in order, front above back. Each scan appears beside its transcription on desktop and above it on a phone. Each image can be enlarged. Previous/next note follows the set or search results.
 
 ## Try it offline
 

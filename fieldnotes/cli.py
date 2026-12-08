@@ -55,10 +55,10 @@ def parser():
     sub.add_argument("--output", default="local/exports")
     sub.add_argument("--mapping")
     for name in ("export", "publish"):
-        sub = commands.add_parser(name)
+        sub = commands.add_parser(name, aliases=["prepare"] if name == "export" else [])
         sub.add_argument("--output", default="local/exports")
         sub.add_argument("--mapping")
-        sub.add_argument("--viewer-only", action="store_true", help="Build the partitioned Apps Script reader index")
+        sub.add_argument("--viewer-only", action="store_true", help="Build only the reader archive and search index")
         sub.add_argument("--viewer-notes", help="Optional JSON array of active note IDs for --viewer-only")
         sub.add_argument("--verify-scans", action="store_true", help="Verify original JPEG bytes during an indexed export")
         if name == "publish":
@@ -259,30 +259,30 @@ def run(args):
             event = apply_review(store, inventory, patch) if args.command == "review" else apply_authority(store, patch)
             print(json.dumps(event, ensure_ascii=False, indent=2))
             print("Saved append-only review. Run export to refresh titles, search and groups.")
-        elif args.command in {"export", "publish"}:
+        elif args.command in {"prepare", "export", "publish"}:
             if (args.viewer_notes or args.verify_scans) and not args.viewer_only:
                 raise ValueError("--viewer-notes and --verify-scans require --viewer-only")
-            if args.viewer_only:
-                files, warnings = viewer_files(store, inventory, load_file(args.mapping) if args.mapping else None,
-                                              load_file(args.viewer_notes, list) if args.viewer_notes else None, args.verify_scans)
-                target = inside(args.output, DIRECTORY)
-                write_index(target, files)
-                for warning in warnings:
-                    print("READER: " + warning)
-                manifest = json.loads(files["index.json"])
-                print(f"Indexed {manifest['count']} cards and {manifest['scans']} scans in {target}. "
-                      f"{len(warnings)} reading or scan issues.")
-                if args.command == "publish":
-                    if not Path(args.destination).is_dir():
-                        raise ValueError("Publication destination must be an existing directory")
-                    destination = inside(args.destination, DIRECTORY)
-                    publish_files(store, inventory, files, destination)
-                    print(f"Published viewer index to {destination}")
-                return 0
-            count = export_all(store, inventory, args.output, load_file(args.mapping) if args.mapping else None)
-            print(f"Exported {count} notes to {args.output}; zero requests")
+            mapping = load_file(args.mapping) if args.mapping else None
+            selected = load_file(args.viewer_notes, list) if args.viewer_notes else None
+            files, warnings = viewer_files(store, inventory, mapping, selected, args.verify_scans)
+            target = inside(args.output, DIRECTORY)
+            write_index(target, files)
+            for warning in warnings:
+                print("READER: " + warning)
+            manifest = json.loads(files["index.json"])
+            print(f"Indexed {manifest['count']} cards and {manifest['scans']} scans in {target}. "
+                  f"{len(warnings)} reading or scan issues.")
+            if not args.viewer_only:
+                count = export_all(store, inventory, args.output, mapping)
+                print(f"Exported {count} notes to {args.output}; zero requests")
             if args.command == "publish":
-                print(f"Published {publish(store, inventory, args.output, args.destination)} managed outputs to {args.destination}")
+                if not Path(args.destination).is_dir():
+                    raise ValueError("Publication destination must be an existing directory")
+                if not args.viewer_only:
+                    print(f"Published {publish(store, inventory, args.output, args.destination)} managed outputs to {args.destination}")
+                destination = inside(args.destination, DIRECTORY)
+                publish_files(store, inventory, files, destination)
+                print(f"Published viewer index to {destination}")
         elif args.command == "transcribe":
             selected = scan_order(select(current_records(store, inventory), args), inventory["images"])
             print_progress(f"Selected {len(selected):,} cards. Reports will be written to {args.output}.")

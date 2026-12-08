@@ -6,6 +6,7 @@ import re
 from .discovery import scan_order
 from .exports import mapped_images, viewer_note
 from .paths import inside, relative_path
+from .reader_search import collector_chunks, reading_text
 from .review import current_records
 from .schema import validate_document
 from .storage import atomic_bytes, digest, encoded
@@ -67,6 +68,7 @@ def build_index(notes):
     """Accept active reader notes in collection/first-scan order. Return reachable files only."""
     files, routes, lookup = {}, defaultdict(dict), defaultdict(list)
     sets, collector_counts, collector_scans = defaultdict(list), Counter(), Counter()
+    search_rows = defaultdict(list)
     seen, image_ids, paths = set(), set(), set()
     warnings = []
 
@@ -109,6 +111,7 @@ def build_index(notes):
         row = dict(note_id=nid, collector=collector, sets=memberships, numbers=cat["numbers"],
                    species=cat["species"], number_label=cat["number_label"], pages=len(scans),
                    execution=note["execution"])
+        search_rows[collector].append(dict(row, text=reading_text(note)))
         positions = []
         for name in memberships:
             rows = sets[collector, name]
@@ -128,6 +131,9 @@ def build_index(notes):
                     members_sha256=digest("\n".join(sorted(seen)).encode()),
                     collectors=[dict(name=c, count=collector_counts[c], scans=collector_scans[c], sets=s)
                                 for c, s in collectors.items()],
+                    text_search=object_ref(dict(version=1, collectors=[
+                        dict(name=name, chunks=collector_chunks(rows, object_ref))
+                        for name, rows in search_rows.items()])),
                     routes=object_ref({k: object_ref(v) for k, v in routes.items()}),
                     lookup=object_ref({k: object_ref(v) for k, v in lookup.items()}))
     files["index.json"] = encoded(manifest)

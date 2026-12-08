@@ -11,6 +11,7 @@ from fieldnotes.execution import Quota, transcribe
 from fieldnotes.exports import export_all
 from fieldnotes.images import prepare_request
 from fieldnotes.publication import generated_paths, publish, publish_files
+from fieldnotes.reader_search import reading_text
 from fieldnotes.storage import encoded, digest
 from fieldnotes.viewer_index import DIRECTORY, build_index, search_keys, viewer_files
 from test.helpers import ROOT, Workspace, Clock, FakeTransport, ServiceError, jpeg, rich_document
@@ -45,6 +46,21 @@ class ViewerIndexTests(Workspace):
         with self.assertRaisesRegex(ValueError, "Missing inventoried scan"):
             viewer_files(self.store, self.inventory, verify_scans=True)
 
+    def test_prepare_export_and_publish_build_the_same_searchable_archive(self):
+        dest = self.root / "published"
+        dest.mkdir()
+        expected, _ = viewer_files(self.store, self.inventory)
+        for command in ("prepare", "export", "publish"):
+            output = self.root / command / "exports"
+            args = ["--store", str(self.store.root), command, "--output", str(output)]
+            if command == "publish":
+                args += ["--destination", str(dest)]
+            with self.subTest(command=command):
+                self.assertEqual(main(args), 0)
+                self.assertTrue((output / "catalogue.csv").is_file())
+                for root in ([output, dest] if command == "publish" else [output]):
+                    self.assertEqual({p.name: p.read_bytes() for p in (root / DIRECTORY).iterdir()}, expected)
+
     def test_validation_of_identity_order_and_projection(self):
         files, _ = viewer_files(self.store, self.inventory)
         objects = [json.loads(raw) for name, raw in files.items() if name != "index.json"]
@@ -52,6 +68,13 @@ class ViewerIndexTests(Workspace):
         self.assertNotIn("provenance", note)
         self.assertNotIn("search_text", note["catalogue"])
         self.assertEqual([s["image_id"] for s in note["scans"]], self.note["image_ids"])
+        note["scans"][0]["drive_file_id"] = "private-file-mapping"
+        note["pages"][1]["annotations"].append(dict(kind="later", text="Marginal accent: río"))
+        note["translations"] = [dict(image_id=note["scans"][0]["image_id"], language="English", text="Tall reeds")]
+        lines = reading_text(note).splitlines()
+        for value in ["Marginal accent: río", "Tall reeds", "North valley", "March", "♂", "Example bird"]:
+            self.assertIn(value, lines)
+        self.assertNotIn("private-file-mapping", reading_text(note))
         for change, message in [("note", "note ID"), ("scan", "scan identity"), ("pages", "page order")]:
             bad = deepcopy(note)
             if change == "scan":
@@ -138,6 +161,14 @@ class ViewerIndexTests(Workspace):
         changed["pages"][1]["text"] = "Updated synthetic back"
         self.save(changed)
         second, _ = viewer_files(self.store, self.inventory)
+        def search_text(files):
+            def resolve(ref):
+                return json.loads(files[ref + ".json"])
+            group, = resolve(json.loads(files["index.json"])["text_search"])["collectors"]
+            row, = resolve(group["chunks"][0])
+            return row["text"]
+        self.assertIn("Updated synthetic back", search_text(second))
+        self.assertNotIn("Updated synthetic back", search_text(first))
         from fieldnotes.storage import atomic_bytes
         def stop_at_root(path, content):
             if path.name == "index.json":

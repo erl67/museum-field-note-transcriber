@@ -55,7 +55,7 @@ function indexContext_(input) {
   const query = String(input.number || input.query || '').trim();
   const collector = String(input.collector || ''), set = String(input.set || '');
   if (query.length > 200 || collector.length > 500 || set.length > 4096) throw new Error('Invalid selection.');
-  return { query, number: query, collector, set, p: positivePage_(input.p), page: positivePage_(input.page) };
+  return { query, number: String(input.number || '').trim(), collector, set, p: positivePage_(input.p), page: positivePage_(input.page) };
 }
 
 function positivePage_(value) {
@@ -147,11 +147,32 @@ function identifierRows_(reader, ctx) {
   return rows.filter(r => (!ctx.collector || r.collector === ctx.collector) && (!ctx.set || r.sets.includes(ctx.set)));
 }
 
+function searchRows_(reader, ctx) {
+  if (ctx.number || !reader.master.text_search)
+    return identifierRows_(reader, ctx);
+  if (validId_(ctx.query.toLowerCase(), 'note'))
+    return identifierRows_(reader, { ...ctx, set: '' });
+  const directory = reader.object(reader.master.text_search);
+  if (directory.version !== 1) throw new Error('Unsupported field note search index.');
+  const term = ctx.query.normalize('NFC').toLowerCase().replace(/\s+/gu, ' ');
+  const rows = [];
+  for (const group of directory.collectors) {
+    if (ctx.collector && group.name !== ctx.collector) continue;
+    for (const ref of group.chunks) {
+      for (const { text, ...row } of reader.object(ref)) {
+        if (text.normalize('NFC').toLowerCase().includes(term) || numberMatches_(row.numbers, term).length)
+          rows.push(row);
+      }
+    }
+  }
+  return rows;
+}
+
 function indexedListing_(input) {
   const reader = indexReader_(false), master = reader.master, ctx = indexContext_(input);
   const result = { collectors: homeCollectors_(master), pageSize: master.page_size, p: ctx.p };
   if (ctx.query) {
-    const rows = identifierRows_(reader, ctx), start = (ctx.p - 1) * master.page_size;
+    const rows = searchRows_(reader, ctx), start = (ctx.p - 1) * master.page_size;
     return { ...result, kind: 'search', total: rows.length, rows: rows.slice(start, start + master.page_size) };
   }
   if (ctx.set) {
@@ -175,7 +196,7 @@ function indexedNote_(id, input) {
   if (note.note_id !== id || ctx.page > note.scans.length) throw new Error('Note or page is absent from this export.');
   let previous, next, total, index;
   if (ctx.query) {
-    const rows = identifierRows_(reader, ctx);
+    const rows = searchRows_(reader, ctx);
     index = rows.findIndex(r => r.note_id === id);
     total = rows.length;
     if (index >= 0) { previous = rows[index - 1]; next = rows[index + 1]; }

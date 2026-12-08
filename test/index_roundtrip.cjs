@@ -31,6 +31,27 @@ for (const [number, collector, total] of [[' SHARED ', '', 2], ['shared', 'B', 1
   assert.equal(listing.total, total, number + '/' + collector);
   assert.ok(indexReads.length - before <= 5);
 }
+// Page two alone contains this phrase. Search all sets of the selected collector.
+const phrase = '  SECOND   observation  ';
+const matches = api.listFolders({ query: phrase, collector: 'B', set: 'A/set1', p: 2 });
+assert.equal(matches.total, 5000);
+assert.equal(matches.rows[0].note_id, 'note_' + sha('5040').slice(0, 32));
+assert.equal(matches.rows[0].text, undefined);
+const position = api.loadNote(matches.rows[0].note_id, { query: phrase, collector: 'B' });
+assert.equal(position.navigation.position, 41);
+assert.equal(position.context.p, 2);
+assert.equal(position.context.number, '');
+assert.equal(api.listFolders({ query: phrase }).total, 10000);
+assert.equal(api.listFolders({ query: '8420', collector: 'A' }).total, 1); // Range member.
+assert.equal(api.listFolders({ query: 'd ObSeRv' }).total, 10000); // Partial word.
+assert.equal(api.listFolders({ query: 'unwritten' }).total, 0);
+assert.equal(api.listFolders({ query: id, collector: 'A', set: 'A/elsewhere' }).total, 1);
+const oldManifest = JSON.parse(files['index.json']);
+delete oldManifest.text_search;
+const older = context(undefined, {
+  indexFile: name => name === 'index.json' ? JSON.stringify(oldManifest) : files[name],
+}).sandbox;
+assert.equal(older.listFolders({ query: '8420' }).total, 2);
 const loaded = api.loadNote(id, { page: 2 });
 assert.equal(loaded.navigation.position, 40);
 assert.equal(loaded.navigation.next.note_id, rows.rows[0].note_id);
@@ -90,6 +111,8 @@ assert.equal(live.counts().imageReads, 0);
 assert.equal(publicApi.loadNote(id, {}).token, request.token);
 published = subset;
 assert.equal(publicApi.listFolders({}).total, 2);
+assert.equal(publicApi.listFolders({query: phrase}).total, 2); // One card spans two sets.
+assert.equal(publicApi.listFolders({query: phrase, collector: 'B'}).total, 0);
 assert.equal(publicApi.listFolders({ query: id }).total, 0);
 assert.equal(publicApi.listFolders({ number: '8420' }).total, 0);
 assert.throws(() => publicApi.loadNote(id, {}), /absent/);
@@ -102,6 +125,7 @@ assert.equal(randomPick(0.99, 0).note.note_id, first.note.note_id);
 assert.equal(randomPick(0.99, 0.99).note.note_id, second.note.note_id);
 published = empty;
 assert.equal(publicApi.listFolders({}).total, 0);
+assert.equal(publicApi.listFolders({query: phrase}).total, 0);
 assert.throws(() => publicApi.loadNote('random', {}), /no cards/i);
 assert.throws(() => publicApi.loadNote(first.note.note_id, {}), /absent/);
 assert.throws(() => publicApi.loadImage({ note_id: first.note.note_id, image_id: first.note.scans[0].image_id, token: first.token }), /absent/);
