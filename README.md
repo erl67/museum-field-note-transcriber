@@ -134,3 +134,10 @@ node scripts/preview.cjs
 Open the [synthetic preview](http://127.0.0.1:8783/) while the server is running. The [Apps Script setup and deployment guide](apps_script/viewer/README.md) covers private Drive publication, adding collectors and testing the deployment. The [index format and website migration guide](docs/viewer-index.md) documents the collector search format and includes a prompt for the website project.
 
 For maintainers, see [offline tests and visual checks](docs/testing.md) and [project handoff, origins and collection inspection](docs/PROJECT_HANDOFF.md).
+
+## Licensing & Attribution
+
+Original content is licensed under [CC BY-NC 4.0](https://creativecommons.org/licenses/by-nc/4.0/).
+The [software terms](LICENSE) allow noncommercial use, modification and sharing of the code.
+Credit the project by name and link to the source where practicable.
+Collection materials and third-party works retain their own terms.
