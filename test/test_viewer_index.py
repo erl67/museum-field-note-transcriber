@@ -1,7 +1,10 @@
+from contextlib import redirect_stderr, redirect_stdout
 from copy import deepcopy
+from io import StringIO
 import json
 import shutil
 import subprocess
+from threading import Event
 import unittest
 from unittest.mock import patch
 
@@ -10,6 +13,7 @@ from fieldnotes.discovery import discover
 from fieldnotes.execution import Quota, transcribe
 from fieldnotes.exports import export_all
 from fieldnotes.images import prepare_request
+from fieldnotes.progress import ConsoleProgress
 from fieldnotes.publication import generated_paths, publish, publish_files
 from fieldnotes.reader_search import reading_text
 from fieldnotes.storage import encoded, digest
@@ -22,6 +26,66 @@ class ViewerIndexTests(Workspace):
         super().setUp()
         self.setup_note(["A/set2/front.jpg", "A/set2/back.jpg"], complete_sets=["A/set2"])
         self.save(rich_document(self.note["image_ids"]))
+
+    def test_publication_announces_verification_before_first_read_and_retries_after_ctrl_c(self):
+        dest = self.inputs / "Transcriptions"
+        dest.mkdir()
+        args = ["--store", str(self.store.root), "publish", "--viewer-only", "--verify-scans",
+                "--output", str(self.root / "exports"), "--destination", str(dest)]
+        stdout, stderr = StringIO(), StringIO()
+        before = self.store.journal.read_bytes()
+
+        def interrupt(*args):
+            self.assertIn("Starting fieldnotes publish", stderr.getvalue())
+            self.assertIn("Verifying original scans  0/2", stderr.getvalue())
+            raise KeyboardInterrupt
+
+        with redirect_stdout(stdout), redirect_stderr(stderr), patch("fieldnotes.cli.Gemini") as service:
+            with patch("fieldnotes.viewer_index.hashlib.file_digest", side_effect=interrupt):
+                self.assertEqual(main(args), 130)
+            self.assertIn("Rerun the same publish command", stderr.getvalue())
+            self.assertNotIn("Inspect show/export", stderr.getvalue())
+            self.assertNotIn("Published", stdout.getvalue())
+            self.assertEqual(self.store.journal.read_bytes(), before)
+            self.assertFalse((dest / DIRECTORY).exists())
+            self.assertEqual(main(args), 0)
+            self.assertEqual(main(args), 0)
+            service.assert_not_called()
+        self.assertIn("Verifying original scans  2/2", stderr.getvalue())
+        self.assertIn("Checking destination files", stderr.getvalue())
+        self.assertIn("Writing destination files", stderr.getvalue())
+        self.assertIn("Destination is already up to date", stderr.getvalue())
+        self.assertNotIn("Verifying", stdout.getvalue())
+        self.assertIn("Published viewer index", stdout.getvalue())
+
+    def test_progress_reports_latest_count_during_blocked_work_and_stops_on_error(self):
+        tick = Event()
+        messages = []
+
+        def write(message):
+            messages.append(message)
+            if "elapsed" in message and "1/2" in message:
+                tick.set()
+
+        with self.assertRaises(KeyboardInterrupt), ConsoleProgress(write, interval=0.01) as progress:
+            progress("Checking files", 0, 2)
+            progress("Checking files", 1, 2)
+            self.assertTrue(tick.wait(2))
+            raise KeyboardInterrupt
+        self.assertFalse(progress.thread.is_alive())
+        self.assertIn("0/2", messages[0])
+        self.assertNotIn("2/2", "".join(messages))
+
+    def test_verification_count_excludes_stale_scans_and_unselected_cards(self):
+        stale = deepcopy(self.inventory)
+        stale["images"][0]["sha256"] = "a" * 64
+        for inventory, selection in ((stale, None), (self.inventory, [])):
+            events = []
+            with self.subTest(selection=selection), patch("fieldnotes.viewer_index.hashlib.file_digest") as verify:
+                viewer_files(self.store, inventory, selected=selection, verify_scans=True,
+                             progress=lambda *args: events.append(args))
+                verify.assert_not_called()
+                self.assertIn(("Verifying original scans", 0, 0), events)
 
     def test_incremental_publication_and_source_verification(self):
         files, warnings = viewer_files(self.store, self.inventory, verify_scans=True)

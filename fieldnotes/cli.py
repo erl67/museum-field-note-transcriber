@@ -13,6 +13,7 @@ from .execution import transcribe
 from .exports import export_all
 from .images import prepare_request
 from .paths import inside, separate_from_sources
+from .progress import ConsoleProgress, quiet
 from .profiles import load_profile, register_profile
 from .provider import Gemini, api_key
 from .publication import generated_paths, publish, publish_files
@@ -168,7 +169,7 @@ def print_cumulative_progress(store):
           f"{len(records) - complete:,} remaining.", flush=True)
 
 
-def run(args):
+def run(args, *, progress=quiet):
     if args.command == "transcribe":
         started = time.monotonic()
         print_progress("Starting field-note transcription. Loading configuration and saved inventory.")
@@ -188,13 +189,15 @@ def run(args):
         previous = store.latest("inventory")
         overrides = load_file(args.overrides) if args.overrides else None
         inventory = discover(args.input, previous, overrides, generated_paths(store, args.input),
-                             card_back_log=store.root / LOG_NAME, complete_sets=args.complete_set, collectors=args.collectors)
+                             card_back_log=store.root / LOG_NAME, complete_sets=args.complete_set, collectors=args.collectors,
+                             progress=progress)
         separate_from_sources(inventory, store.root, config.quota_file)
         profile = load_profile(args.profile)
         context = request_authorities(authorities(store))
         preview_ids = {image["image_id"] for image in inventory["images"]
                        if not args.complete_set or image["folder"] in args.complete_set}
         failures = 0
+        progress("Checking cards for transcription readiness.")
         for note in inventory["notes"]:
             if not note["active"] or preview_ids.isdisjoint(note["image_ids"]):
                 continue
@@ -243,9 +246,10 @@ def run(args):
         if args.command == "inventory":
             inventory = discover(args.input, store.latest("inventory"), load_file(args.overrides) if args.overrides else None,
                                  generated_paths(store, args.input), card_back_log=store.root / LOG_NAME,
-                                 complete_sets=args.complete_set, collectors=args.collectors)
+                                 complete_sets=args.complete_set, collectors=args.collectors, progress=progress)
+            progress("Saving inventory.")
             store.append("inventory", inventory)
-            count = export_all(store, inventory, args.output)
+            count = export_all(store, inventory, args.output, progress=progress)
             print(f"Saved {count} note records and {len(inventory['images'])} files to {args.output}; zero requests")
             return 0
         inventory = require_inventory(store)
@@ -264,25 +268,29 @@ def run(args):
                 raise ValueError("--viewer-notes and --verify-scans require --viewer-only")
             mapping = load_file(args.mapping) if args.mapping else None
             selected = load_file(args.viewer_notes, list) if args.viewer_notes else None
-            files, warnings = viewer_files(store, inventory, mapping, selected, args.verify_scans)
+            files, warnings = viewer_files(store, inventory, mapping, selected, args.verify_scans, progress=progress)
             target = inside(args.output, DIRECTORY)
-            write_index(target, files)
+            write_index(target, files, progress=progress)
             for warning in warnings:
                 print("READER: " + warning)
             manifest = json.loads(files["index.json"])
-            print(f"Indexed {manifest['count']} cards and {manifest['scans']} scans in {target}. "
-                  f"{len(warnings)} reading or scan issues.")
+            card_unit = "card" if manifest["count"] == 1 else "cards"
+            scan_unit = "scan" if manifest["scans"] == 1 else "scans"
+            print(f"Indexed {manifest['count']} {card_unit} and {manifest['scans']} {scan_unit} in {target}. "
+                  f"{len(warnings)} reading or scan issues.", flush=True)
             if not args.viewer_only:
-                count = export_all(store, inventory, args.output, mapping)
-                print(f"Exported {count} notes to {args.output}; zero requests")
+                count = export_all(store, inventory, args.output, mapping, progress=progress)
+                print(f"Exported {count} notes to {args.output}; zero requests", flush=True)
             if args.command == "publish":
+                progress("Checking publication destination.")
                 if not Path(args.destination).is_dir():
                     raise ValueError("Publication destination must be an existing directory")
                 if not args.viewer_only:
-                    print(f"Published {publish(store, inventory, args.output, args.destination)} managed outputs to {args.destination}")
+                    count = publish(store, inventory, args.output, args.destination, progress=progress)
+                    print(f"Published {count} managed outputs to {args.destination}", flush=True)
                 destination = inside(args.destination, DIRECTORY)
-                publish_files(store, inventory, files, destination)
-                print(f"Published viewer index to {destination}")
+                publish_files(store, inventory, files, destination, progress=progress)
+                print(f"Published viewer index to {destination}", flush=True)
         elif args.command == "transcribe":
             selected = scan_order(select(current_records(store, inventory), args), inventory["images"])
             print_progress(f"Selected {len(selected):,} cards. Reports will be written to {args.output}.")
@@ -344,9 +352,20 @@ def main(argv=None):
     args = None
     try:
         args = parser().parse_args(argv)
+        if args.command in {"inventory", "dry-run", "prepare", "export", "publish"}:
+            with ConsoleProgress(print_progress) as progress:
+                progress(f"Starting fieldnotes {args.command}. Loading configuration and inventory.")
+                return run(args, progress=progress)
         return run(args)
     except KeyboardInterrupt:
-        print("Interrupted; saved work retained. Inspect show/export before retrying.", file=sys.stderr); return 130
+        if args is not None and args.command == "publish":
+            print_progress("Publication interrupted. Rerun the same publish command to recheck files and finish. "
+                           "Saved readings and corrections are retained. No transcription requests were sent.")
+        elif args is not None and args.command in {"prepare", "export", "dry-run"}:
+            print_progress(f"Interrupted. Rerun the same {args.command} command to finish. No transcription requests were sent.")
+        else:
+            print_progress("Interrupted; saved work retained. Inspect show/export before retrying.")
+        return 130
     except (OSError, ValueError, RuntimeError, ImportError, TypeError, KeyError) as exc:
         print(f"ERROR: {exc}", file=sys.stderr); return 1
     finally:

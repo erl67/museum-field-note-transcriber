@@ -9,6 +9,7 @@ import re
 from .catalogue import authorities, note_number_key
 from .card_backs import card_side
 from .paths import inside, separate_from_sources
+from .progress import quiet, track
 from .review import current_records
 from .schema import ARRAYS, usable_date
 from .storage import atomic_bytes, atomic_json, digest, encoded, now
@@ -128,7 +129,8 @@ def mapped_images(inventory, mapping=None):
     return images, mapping["images"]
 
 
-def export_all(store, inventory, output, mapping=None):
+def export_all(store, inventory, output, mapping=None, *, progress=quiet):
+    progress("Preparing local reports.")
     separate_from_sources(inventory, output)
     output = Path(output)
     for folder in ("readable", "details", "collectors"):
@@ -140,7 +142,7 @@ def export_all(store, inventory, output, mapping=None):
     catalogue, image_rows, entry_rows, evidence_rows = [], [], [], []
     repeated = {k: [] for k in ARRAYS}
     collector_text, combined, bundle = defaultdict(list), [], []
-    for record in ordered:
+    for record in track(ordered, "Writing note reports", progress):
         nid, cat, doc = record["note_id"], record["catalogue"], record["document"]
         text = reading(record, images)
         atomic_bytes(output / "readable" / (nid + ".txt"), text.encode("utf-8"))
@@ -175,6 +177,7 @@ def export_all(store, inventory, output, mapping=None):
                     evidence_rows.append(dict(note_id=nid, field=key, item_index=index, image_id=ev["image_id"],
                                               entry_id=ev.get("entry_id") or item.get("entry_id"), quote=ev.get("quote"), location=ev.get("location")))
         bundle.append(viewer_note(record, images, drive_ids, order[nid]))
+    progress("Writing catalogue tables and combined reports.")
     fields = ["note_id", "active", "collector_folder", "collector_display", "species_display", "numbers_display", "discovery", "grouping", "execution", "metadata_review", "transcription_review", "page_count", "summary", "report_path", "scan_sets"]
     write_csv(output / "catalogue.csv", fields, catalogue)
     write_csv(output / "images.csv", ["note_id", "image_id", "order", "path", "filename", "folder", "status", "sha256", "size", "width", "height", "side"], image_rows)

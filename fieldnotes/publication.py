@@ -4,6 +4,7 @@ from pathlib import Path
 from .catalogue import note_number_key
 from .exports import reading
 from .paths import inside, relative_path
+from .progress import quiet, track
 from .review import current_records
 from .storage import atomic_bytes, digest
 
@@ -56,23 +57,26 @@ def set_readers(store, inventory):
     return files
 
 
-def publish(store, inventory, output, destination):
+def publish(store, inventory, output, destination, *, progress=quiet):
     """Caller holds store lock. Journal ownership before writes; archive before replacement."""
     root, output = Path(destination).resolve(), Path(output)
     if not root.is_dir():
         raise ValueError("Publication destination must be an existing accessible directory")
+    progress("Preparing the set readers and viewer file.")
     files = set_readers(store, inventory)
     files["Field_notes_viewer.json"] = (output / "Field_notes_viewer.json").read_bytes()
-    return publish_files(store, inventory, files, root)
+    return publish_files(store, inventory, files, root, progress=progress)
 
 
-def publish_files(store, inventory, files, root):
+def publish_files(store, inventory, files, root, *, progress=quiet):
     """Preflight the entire managed destination and write in producer order."""
+    progress(f"Checking publication history for {root}")
     previous = state_for(store, root)
     owned = previous.get("files", {})
-    source_paths = {str((Path(inventory["input_root"]) / i["path"]).resolve()).casefold() for i in inventory["images"]}
+    source_paths = {str((Path(inventory["input_root"]) / i["path"]).resolve()).casefold()
+                    for i in track(inventory["images"], "Checking source paths", progress)}
     pending, archived, changed = {}, {}, set()
-    for relative in files.keys() | owned.keys():
+    for relative in track(files.keys() | owned.keys(), "Checking destination files", progress):
         path = inside(root, relative)
         if str(path).casefold() in source_paths or path.suffix.lower() not in {".txt", ".json"}:
             raise ValueError("Refusing publication over an inventoried source")
@@ -87,11 +91,14 @@ def publish_files(store, inventory, files, root):
             changed.add(relative)
         pending[relative] = sorted(set(owned.get(relative, []) + ([digest(files[relative])] if relative in files else [])))
     if not changed and previous.get("status") == "complete" and owned.keys() == files.keys():
+        progress("Destination is already up to date.")
         return len(files)
+    updates = [name for name in files if name in changed]
+    retired = owned.keys() - files.keys()
+    progress(f"Saving publication plan. {len(updates):,} files to write, {len(retired):,} old paths to retire.")
     store.append("publication", dict(destination=str(root), files=pending, archived=archived, status="pending"))
-    for relative, content in files.items():
-        if relative not in changed:
-            continue
+    for relative in track(updates, "Writing destination files", progress):
+        content = files[relative]
         path = inside(root, relative)
         if path.exists():
             raw = path.read_bytes()
@@ -100,11 +107,12 @@ def publish_files(store, inventory, files, root):
             if raw == content:
                 continue
         atomic_bytes(path, content)
-    for relative in owned.keys() - files.keys():
+    for relative in track(retired, "Retiring superseded files", progress):
         path = inside(root, relative)
         if path.exists():
             if digest(path.read_bytes()) not in owned[relative]:
                 raise ValueError(f"Retired output externally edited: {relative}")
             path.unlink()
+    progress("Recording completed publication.")
     store.append("publication", dict(destination=str(root), files={p: [digest(b)] for p, b in files.items()}, status="complete"))
     return len(files)

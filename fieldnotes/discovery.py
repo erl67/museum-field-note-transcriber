@@ -8,6 +8,7 @@ import uuid
 from PIL import Image
 from .card_backs import from_card_back_log, read_card_backs
 from .paths import inside, relative_path
+from .progress import quiet
 from .storage import digest
 
 
@@ -149,7 +150,9 @@ def regroup(inventory, overrides, card_backs=None):
     return updated
 
 
-def discover(root, previous=None, overrides=None, generated_paths=(), *, card_back_log=None, complete_sets=(), collectors=None):
+def discover(root, previous=None, overrides=None, generated_paths=(), *, card_back_log=None, complete_sets=(),
+             collectors=None, progress=quiet):
+    progress("Inspecting JPEG scans", 0)
     root = Path(root).resolve()
     if not root.is_dir():
         raise ValueError(f"Input root is unavailable: {root}; saved records remain usable offline")
@@ -211,6 +214,8 @@ def discover(root, previous=None, overrides=None, generated_paths=(), *, card_ba
                         generation += 1
                     assigned_ids.add(row["image_id"])
                 images.append(row)
+                progress("Inspecting JPEG scans", len(images))
+    progress(f"Checked {len(images):,} JPEG files. Matching scans to cards.")
     present = {i["path"] for i in images}
     for path, image in old.items():
         if path not in present:

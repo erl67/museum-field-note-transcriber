@@ -6,6 +6,7 @@ import re
 from .discovery import scan_order
 from .exports import mapped_images, viewer_note
 from .paths import inside, relative_path
+from .progress import quiet, track
 from .reader_search import collector_chunks, reading_text
 from .review import current_records
 from .schema import validate_document
@@ -142,7 +143,8 @@ def build_index(notes):
     return files, warnings
 
 
-def viewer_files(store, inventory, mapping=None, selected=None, verify_scans=False):
+def viewer_files(store, inventory, mapping=None, selected=None, verify_scans=False, *, progress=quiet):
+    progress("Loading saved readings and corrections.")
     images, mapping = mapped_images(inventory, mapping)
     if len(images) != len(inventory["images"]):
         raise ValueError("Duplicate image ID in inventory")
@@ -154,8 +156,16 @@ def viewer_files(store, inventory, mapping=None, selected=None, verify_scans=Fal
         ids = set(selected)
         records = [r for r in records if r["note_id"] in ids]
     ordered = scan_order(records, inventory["images"])
+    if verify_scans:
+        # Older readings display their original scans as stale, even if the replacement is ready.
+        total = sum(images[iid]["status"] == "ready" for r in ordered
+                    if not (r["stale_source"] and r["document"]) for iid in r["image_ids"])
+        progress("Verifying original scans", 0, total)
+
     def notes():
-        for record in ordered:
+        verified = 0
+        cards = ordered if verify_scans else track(ordered, "Indexing cards", progress)
+        for record in cards:
             note = reader_note(record, images, mapping)
             if verify_scans:
                 for scan in note["scans"]:
@@ -167,13 +177,16 @@ def viewer_files(store, inventory, mapping=None, selected=None, verify_scans=Fal
                             checksum = hashlib.file_digest(stream, "sha256").hexdigest()
                         if checksum != scan["sha256"] or path.stat().st_size != scan["size"]:
                             raise ValueError(f"Original scan differs from inventory: {scan['path']}")
+                        verified += 1
+                        progress("Verifying original scans", verified, total)
             yield note
+        progress("Building search and browse indexes.")
     return build_index(notes())
 
 
-def write_index(root, files):
+def write_index(root, files, *, progress=quiet):
     """Install immutable objects before replacing the manifest. Repeated exports reuse bytes."""
-    for name, raw in files.items():
+    for name, raw in track(files.items(), "Checking and saving local index files", progress):
         path = inside(root, name)
         if path.exists() and path.read_bytes() == raw:
             continue

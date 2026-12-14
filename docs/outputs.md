@@ -44,6 +44,12 @@ When the destination is on Drive, synchronization transfers those working copies
 
 ## Apps Script index publication
 
+The `publish`, `prepare`, `export`, `inventory` and `dry-run` commands announce startup and report progress on standard error. During long steps you get elapsed time and the current stage about every 10 seconds. Counts show completed items and can stay the same while Drive retrieves a file.
+
+With `publish --viewer-only --verify-scans`, the scan count covers ready originals in the selected cards. “Indexed” means the local reader is ready. Wait for “Published viewer index to” and a successful exit before using the destination. Drive sync can take longer.
+
+If you press Ctrl+C during publication, rerun the same command with the same store and destination. It repeats the checks and reuses matching files. Leave the journal, lock file and destination files in place. Publication uses saved readings and makes no transcription requests.
+
 Both `prepare` and `export` rebuild the reader archive and its collector search index alongside the staff reports. Use `prepare --viewer-only` or `export --viewer-only` to build only the partitioned archive in `local/exports/Field_notes_index/`. Use `publish --viewer-only --destination <private synced folder>` to build it and transfer the current reachable files into the destination's `Field_notes_index/` subfolder. Choose the synced Transcriptions folder or another reader-data folder separate from ordinary exports. The indexed publisher touches only its owned JSON files under the generated child, including when the destination is inside the scan tree. Both commands take an optional verified Drive mapping, note selection and original-byte check. Unchanged files keep their modification times. After an interruption, repeat the same publication command from the same store. A completed local publication can precede completion of Drive synchronization.
 
 The website publisher reads the indexed archive at `Transcriptions/Field_notes_index/index.json` by default and accepts the local manifest via `--export`. The existing single-file working export remains an input to the website publisher's field-note JPEG staging command. The [Apps Script installation guide](../apps_script/viewer/README.md) and [migration guide](viewer-index.md) describe each reader format.
